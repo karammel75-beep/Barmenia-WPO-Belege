@@ -13,3 +13,11 @@ Kleine Web-App (PWA) zum Erfassen von Arztbelegen und zum Erstellen des
 - **Alle Daten bleiben lokal auf dem Gerät** (IndexedDB). Dieses Repository enthält nur den App-Code.
 
 Installation auf dem iPhone: Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“.
+
+## Zahlungen & Vorschüsse (`/zahlungen/`)
+
+Zweite kleine App im Unterordner `zahlungen/`: erinnert an wiederkehrende Zahlungen
+(z. B. Haushälterin am 9. jedes Monats) und notiert jede Zahlung mit Datum und Betrag.
+Vorauszahlungen werden automatisch auf die folgenden Monate angerechnet, so dass man sieht,
+bis wann bezahlt ist und was noch offen oder überfällig ist. Monatliche Kalender-Erinnerung
+als `.ics`, Sicherung als JSON. Daten bleiben lokal auf dem Gerät (localStorage).
