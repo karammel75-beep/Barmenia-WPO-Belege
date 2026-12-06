@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zahlungen & Vorschüsse</title>
+<meta name="theme-color" content="#2e7d5b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Zahlungen">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#1b1f1d;--muted:#66726c;--line:#e0e6e2;--accent:#2e7d5b;--accent-ink:#fff;--ok:#2e7d5b;--okbg:#e6f4ec;--warn:#b86e00;--warnbg:#fff3e0;--danger:#c62828;--dangerbg:#fdecea;--chip:#edf2ef;--ahead:#1565c0;--aheadbg:#e3f0fd}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1311;--card:#1a201d;--ink:#e8eeea;--muted:#98a39d;--line:#2a322e;--accent:#4fb486;--accent-ink:#04140c;--ok:#5cc792;--okbg:#14301f;--warn:#f0a43a;--warnbg:#3a2a10;--danger:#ef6b6b;--dangerbg:#3a1616;--chip:#232b27;--ahead:#7cc0f5;--aheadbg:#10283d}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 16px 8px;display:flex;align-items:center;gap:8px}
+header h1{font-size:22px;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .back{border:0;background:none;color:var(--accent);font:inherit;font-size:17px;padding:6px 4px}
+main{padding:0 16px calc(40px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.card.tap{cursor:pointer}
+.small{font-size:13px;color:var(--muted)}
+.big{font-size:24px;font-weight:700;margin:2px 0}
+.badge{display:inline-block;font-size:12px;padding:3px 9px;border-radius:99px;background:var(--chip);color:var(--muted);font-weight:600;white-space:nowrap}
+.b-ok{background:var(--okbg);color:var(--ok)}.b-warn{background:var(--warnbg);color:var(--warn)}.b-danger{background:var(--dangerbg);color:var(--danger)}.b-ahead{background:var(--aheadbg);color:var(--ahead)}
+.banner{border-radius:14px;padding:14px;margin:10px 0;font-weight:600}
+.banner.b-danger,.banner.b-warn,.banner.b-ok,.banner.b-ahead{font-weight:600}
+.banner .small{font-weight:400;color:inherit;opacity:.85}
+h2{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:22px 4px 6px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+input[type=date],input[type=month]{min-height:44px;-webkit-appearance:none;appearance:none}
+textarea{min-height:60px}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font:inherit;font-weight:600;background:var(--accent);color:var(--accent-ink);margin-top:12px;text-align:center;text-decoration:none;cursor:pointer}
+.btn.secondary{background:var(--chip);color:var(--ink)}
+.btn.danger{background:none;color:var(--danger)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:7px 12px;font:inherit;font-size:14px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0}
+.kv b{text-align:right}
+.months{width:100%;border-collapse:collapse;font-size:14px}
+.months td{padding:9px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.months tr:last-child td{border-bottom:0}
+.months td.r{text-align:right;white-space:nowrap}
+.months tr.now td{font-weight:700}
+.pay{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.pay:last-child{border-bottom:0}
+.pay .t{flex:1;min-width:0}
+.pay .a{font-weight:700;white-space:nowrap}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet h3{margin:4px 0 4px;font-size:19px}
+.hint{background:var(--chip);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:12px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:40;max-width:90vw}
+ol.steps{padding-left:20px;margin:6px 0}ol.steps li{margin:4px 0}
+.more{display:flex;gap:8px}.more .btn{margin-top:8px}
+</style>
+</head>
+<body>
+<header><button class="back" id="back" hidden>‹ Zurück</button><h1 id="title">Zahlungen</h1></header>
+<main id="main"></main>
+<script src="app.js"></script>
+</body>
+</html>

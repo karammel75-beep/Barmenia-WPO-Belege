@@ -1,0 +1,27 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Zahlungen-App//DE
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:zahlung-haushaelterin-am-9@zahlungen-app
+DTSTAMP:20261206T030000Z
+DTSTART;VALUE=DATE:20261209
+DTEND;VALUE=DATE:20261210
+RRULE:FREQ=MONTHLY;BYMONTHDAY=9
+SUMMARY:💰 Haushälterin bezahlen
+DESCRIPTION:Monatliche Zahlung an die Haushälterin. Vor dem Bezahlen in der Zahlungen-App nachsehen\, ob schon im Voraus bezahlt wurde:\nhttps://karammel75-beep.github.io/barmenia-wpo-belege/zahlungen/
+URL:https://karammel75-beep.github.io/barmenia-wpo-belege/zahlungen/
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Haushälterin: Zahlung in 2 Tagen fällig
+TRIGGER:-P1DT15H
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Haushälterin: Zahlung heute fällig
+TRIGGER:PT8H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

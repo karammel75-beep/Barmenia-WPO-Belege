@@ -1,0 +1,16 @@
+{
+  "name": "Zahlungen & Vorschüsse",
+  "short_name": "Zahlungen",
+  "description": "Erinnert an wiederkehrende Zahlungen und notiert, wann wie viel gezahlt wurde, inklusive Vorauszahlungen.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6f4",
+  "theme_color": "#2e7d5b",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
