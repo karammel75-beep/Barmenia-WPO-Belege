@@ -137,16 +137,137 @@ async function fileHash(file) {
     return [...new Uint8Array(h)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
   } catch { return null; }
 }
+// Name der Originaldatei merken (hilft beim Wiedererkennen), aber keine Platzhalter wie „image.jpg“
+function origName(file) {
+  const n = (file && file.name || '').trim();
+  return !n || /^(image|bild|photo|foto|anhang)[-_ ]?\d*\.\w+$/i.test(n) ? '' : n;
+}
 async function storeFile(file) {
   const id = uid();
   const hash = await fileHash(file);
+  const name = origName(file);
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
-    await DB.put('files', { id, blob: new Blob([await file.arrayBuffer()], { type: 'application/pdf' }), type: 'application/pdf', thumb: '' });
-    return { photoId: id, type: 'application/pdf', hash };
+    const blob = new Blob([await file.arrayBuffer()], { type: 'application/pdf' });
+    const thumb = await pdfThumb(blob).catch(() => '');
+    await DB.put('files', { id, blob, type: 'application/pdf', thumb, name });
+    return { photoId: id, type: 'application/pdf', hash, name };
   }
   const { blob, thumb } = await compressImage(file);
-  await DB.put('files', { id, blob, type: 'image/jpeg', thumb });
-  return { photoId: id, type: 'image/jpeg', hash };
+  await DB.put('files', { id, blob, type: 'image/jpeg', thumb, name });
+  return { photoId: id, type: 'image/jpeg', hash, name };
+}
+
+// ---------- PDF-Vorschau (pdf.js wird erst bei Bedarf geladen) ----------
+let pdfjsP;
+function pdfjs() {
+  if (!pdfjsP) pdfjsP = import('./vendor/pdfjs/pdf.min.mjs').then(m => {
+    m.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    return m;
+  }).catch(err => { pdfjsP = null; throw err; });
+  return pdfjsP;
+}
+async function openPdf(blob) {
+  const m = await pdfjs();
+  return m.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+}
+const closePdf = doc => { try { (doc.destroy ? doc.destroy() : doc.loadingTask.destroy()); } catch {} };
+// Eine Seite in ein Canvas zeichnen, Breite in Gerätepixeln
+async function renderPdfPage(doc, nr, width) {
+  const page = await doc.getPage(nr);
+  const v1 = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: width / v1.width });
+  const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, canvas: c, viewport: vp }).promise;
+  page.cleanup();
+  return c;
+}
+async function pdfThumb(blob) {
+  const doc = await openPdf(blob);
+  try {
+    const c = await renderPdfPage(doc, 1, 200);
+    // Hochformat-Ausschnitt: nur die obere Hälfte, dort stehen Absender und Rechnungsnummer
+    const t = document.createElement('canvas'); t.width = 200; t.height = Math.min(c.height, 200);
+    t.getContext('2d').drawImage(c, 0, 0);
+    return t.toDataURL('image/jpeg', 0.75);
+  } finally { closePdf(doc); }
+}
+// Ältere PDFs ohne Vorschau: Vorschau nachträglich erzeugen und speichern
+async function fillPdfThumbs() {
+  for (const el of document.querySelectorAll('[data-pdfthumb]')) {
+    const id = el.dataset.pdfthumb; el.removeAttribute('data-pdfthumb');
+    const f = await fileRec(id); if (!f || f.type !== 'application/pdf') continue;
+    if (!f.thumb) {
+      try { f.thumb = await pdfThumb(f.blob); await DB.put('files', f); } catch (err) { console.warn('PDF-Vorschau', err); continue; }
+    }
+    if (!el.isConnected) continue;
+    const img = document.createElement('img'); img.src = f.thumb; img.alt = 'Beleg';
+    for (const a of el.attributes) if (a.name.startsWith('data-') || a.name === 'class') img.setAttribute(a.name, a.value);
+    img.classList.remove('thumbph', 'pdf'); img.classList.add('pdfthumb');
+    if (el.classList.contains('thumbph')) img.classList.add('thumbimg');
+    img.onclick = el.onclick; el.replaceWith(img);
+  }
+}
+// Vorschaubild (oder Platzhalter) für einen Beleg
+function thumbHtml(f, attrs = '', phClass = 'thumbph') {
+  if (f && f.thumb) return `<img src="${f.thumb}" ${attrs} class="${f.type === 'application/pdf' ? 'pdfthumb' : ''}" alt="Beleg">`;
+  if (f && f.type === 'application/pdf') return `<div class="${phClass}" ${attrs} data-pdfthumb="${f.id}">PDF</div>`;
+  return `<div class="${phClass}" ${attrs}>–</div>`;
+}
+
+// ---------- Beleg-Ansicht (Vollbild, auch für PDFs, funktioniert offline) ----------
+async function showViewer(belege, start = 0) {
+  let i = start, token = 0, url;
+  const ov = document.createElement('div'); ov.className = 'viewer';
+  ov.innerHTML = `<div class="vbar"><button class="vbtn" data-v="close" aria-label="Schließen">✕</button>
+    <div class="vtitle"></div><button class="vbtn" data-v="prev" aria-label="Zurück">‹</button><button class="vbtn" data-v="next" aria-label="Weiter">›</button></div>
+    <div class="vbody"></div>
+    <div class="vfoot"><button class="vbtn wide" data-v="orig">Original öffnen / teilen</button></div>`;
+  document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+  const body = $('.vbody', ov);
+  const close = () => { token++; if (url) URL.revokeObjectURL(url); ov.remove(); document.body.style.overflow = ''; };
+  async function show() {
+    const my = ++token; if (url) { URL.revokeObjectURL(url); url = null; }
+    const b = belege[i]; const f = await fileRec(b.photoId);
+    $('.vtitle', ov).innerHTML = `Rechnung ${i + 1} von ${belege.length}${b.name || f?.name ? `<div class="small">${esc(b.name || f.name)}</div>` : ''}`;
+    $('[data-v=prev]', ov).style.visibility = i > 0 ? 'visible' : 'hidden';
+    $('[data-v=next]', ov).style.visibility = i < belege.length - 1 ? 'visible' : 'hidden';
+    body.scrollTop = 0;
+    if (!f) { body.innerHTML = '<div class="empty">Datei nicht gefunden.</div>'; return; }
+    if (f.type !== 'application/pdf') { url = URL.createObjectURL(f.blob); body.innerHTML = `<img src="${url}" alt="Beleg">`; return; }
+    body.innerHTML = '<div class="empty">PDF wird geladen …</div>';
+    let doc;
+    try {
+      doc = await openPdf(f.blob);
+      if (my !== token) return;
+      body.innerHTML = '';
+      const w = Math.min(1600, Math.round(body.clientWidth * Math.min(2, window.devicePixelRatio || 1)));
+      const n = Math.min(doc.numPages, 30);
+      for (let p = 1; p <= n; p++) {
+        const c = await renderPdfPage(doc, p, w);
+        if (my !== token) break;
+        body.appendChild(c);
+      }
+      if (my === token && doc.numPages > n) body.insertAdjacentHTML('beforeend', `<div class="small" style="padding:10px;text-align:center">… ${doc.numPages - n} weitere Seiten, bitte „Original öffnen“.</div>`);
+    } catch (err) {
+      console.warn(err);
+      if (my === token) body.innerHTML = '<div class="empty">Die PDF-Vorschau konnte nicht angezeigt werden.<br>Bitte „Original öffnen / teilen“ tippen.</div>';
+    } finally { if (doc) closePdf(doc); }
+  }
+  ov.onclick = async ev => {
+    const v = ev.target.closest('[data-v]')?.dataset.v; if (!v) return;
+    if (v === 'close') close();
+    if (v === 'prev' && i > 0) { i--; show(); }
+    if (v === 'next' && i < belege.length - 1) { i++; show(); }
+    if (v === 'orig') {
+      const b = belege[i]; const f = await fileRec(b.photoId); if (!f) return;
+      const ext = f.type === 'application/pdf' ? 'pdf' : 'jpg';
+      const file = new File([f.blob], b.name || f.name || `Rechnung-${i + 1}.${ext}`, { type: f.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      window.open(URL.createObjectURL(file), '_blank');
+    }
+  };
+  show();
 }
 // Sucht mögliche Doppel: gleiche Datei, oder gleiche Person + Datum + Betrag
 async function findDuplicates(e) {
@@ -185,14 +306,20 @@ function entryTotalText(e) {
   const kva = fmtSums(sumBelege(e.belege, b => !counts(b)));
   return [paid, kva && `KVA ${kva}`].filter(Boolean).join(' · ') || '–';
 }
+// Dateinamen / Bezeichnungen der Rechnungen eines Belegs, gut lesbar statt nur Vorschaubild
+function namesHtml(e, cls = '') {
+  const names = e.belege.map(b => b.name).filter(Boolean);
+  return names.length ? `<div class="fnames ${cls}">${names.map(n => `<span>📎 ${esc(n)}</span>`).join('')}</div>` : '';
+}
 async function entryCard(e) {
   const f = e.belege[0] ? await fileRec(e.belege[0].photoId) : null;
-  const img = f && f.thumb ? `<img src="${f.thumb}" alt="">` : `<div class="thumbph">${f ? 'PDF' : '–'}</div>`;
+  const n = e.belege.length;
+  const img = `<div class="thumbwrap" data-view="${e.id}">${thumbHtml(f)}${n > 1 ? `<span class="thumbcount">${n}</span>` : ''}</div>`;
   return `<div class="card entry" data-id="${e.id}">${img}
     <div class="t"><b>${esc(e.person || 'Ohne Person')}</b>
       <div class="small">${esc(fmtDateShort(e.date))} · ${esc(e.diagnose || 'keine Diagnose')}</div>
       <div class="small">${esc(e.anmerkung || '')}${e.belege.length > 1 ? ` · ${e.belege.length} Belege` : ''}</div></div>
-    <div><div class="amount">${esc(entryTotalText(e))}</div><div style="text-align:right;margin-top:4px">${e.fromPartner ? '<span class="badge">Partner</span> ' : ''}${e.belege.some(b => b.kind === 'kva') ? '<span class="badge">KVA</span> ' : ''}<span class="badge ${e.status}">${e.status}</span></div></div></div>`;
+    <div><div class="amount">${esc(entryTotalText(e))}</div><div style="text-align:right;margin-top:4px">${e.fromPartner ? '<span class="badge">Partner</span> ' : ''}${e.belege.some(b => b.kind === 'kva') ? '<span class="badge">KVA</span> ' : ''}<span class="badge ${e.status}">${e.status}</span></div></div>${namesHtml(e, 'full')}</div>`;
 }
 
 // ---------- Dateien übernehmen (Auswahl, Zwischenablage, Teilen) ----------
@@ -270,6 +397,12 @@ async function renderBelege() {
   const ts = $('#toSettings'); if (ts) ts.onclick = ev => { ev.preventDefault(); go('einstellungen'); };
   document.querySelectorAll('.filter button').forEach(b => b.onclick = () => { belegFilter = b.dataset.f; renderBelege(); });
   document.querySelectorAll('.entry').forEach(el => el.onclick = async () => editEntry(await DB.get('entries', el.dataset.id)));
+  // Vorschaubild antippen: Rechnung direkt ansehen, ohne den Beleg zu öffnen
+  document.querySelectorAll('[data-view]').forEach(el => el.onclick = async ev => {
+    ev.stopPropagation();
+    const e = await DB.get('entries', el.dataset.view); if (e && e.belege.length) showViewer(e.belege);
+  });
+  fillPdfThumbs();
 }
 
 function suggestSelect(id, options, used) {
@@ -323,8 +456,11 @@ async function editEntry(e) {
     let h = '';
     for (const [i, b] of e.belege.entries()) {
       const f = await fileRec(b.photoId);
-      const vis = f && f.thumb ? `<img src="${f.thumb}" data-open="${i}" alt="Beleg">` : `<div class="pdf" data-open="${i}">PDF</div>`;
-      h += `<div class="photo">${vis}<div class="in"><div class="small" style="margin-bottom:6px">Rechnung ${i + 1} · Foto antippen zum Vergrößern</div>
+      const vis = thumbHtml(f, `data-open="${i}"`, 'pdf');
+      const nm = b.name || (f && f.name);
+      h += `<div class="photo">${vis}<div class="in"><div class="small" style="margin-bottom:6px">Rechnung ${i + 1} · Bild antippen zum Ansehen</div>
+        <div class="small" style="margin:0 0 2px">Dateiname / Bezeichnung</div>
+        <input data-name="${i}" value="${esc(nm || '')}" placeholder="z. B. Rechnung Siloam 4711" style="margin-bottom:8px">
         <select data-kind="${i}" style="margin-bottom:8px">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${(b.kind || 'rechnung') === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
         <div class="small" style="margin:0 0 2px">Währung</div>
         <select data-cur="${i}" style="margin-bottom:8px">${currencyOptions(b.currency || s.waehrung)}</select>
@@ -336,6 +472,7 @@ async function editEntry(e) {
     document.querySelectorAll('[data-amt]').forEach(inp => inp.onchange = () => {
       const v = parseAmount(inp.value); e.belege[+inp.dataset.amt].amount = v; inp.value = v != null ? fmtAmount(v) : '';
     });
+    document.querySelectorAll('[data-name]').forEach(inp => inp.onchange = () => { e.belege[+inp.dataset.name].name = inp.value.trim(); });
     document.querySelectorAll('[data-kind]').forEach(sel => sel.onchange = () => {
       e.belege[+sel.dataset.kind].kind = sel.value;
       const anm = $('#fAnm');
@@ -351,9 +488,8 @@ async function editEntry(e) {
       const [b] = e.belege.splice(+btn.dataset.rm, 1); if (e.isNew) await DB.del('files', b.photoId); else e._removed = [...(e._removed || []), b.photoId];
       renderPhotos();
     });
-    document.querySelectorAll('[data-open]').forEach(el => el.onclick = async () => {
-      const f = await fileRec(e.belege[+el.dataset.open].photoId); if (f) window.open(URL.createObjectURL(f.blob), '_blank');
-    });
+    document.querySelectorAll('#photos [data-open]').forEach(el => el.onclick = () => showViewer(e.belege, +el.dataset.open));
+    fillPdfThumbs();
   }
   renderPhotos();
   $('#pasteMore').onclick = async () => {
@@ -366,6 +502,7 @@ async function editEntry(e) {
   };
   $('#save').onclick = async () => {
     document.querySelectorAll('[data-amt]').forEach(inp => e.belege[+inp.dataset.amt].amount = parseAmount(inp.value));
+    document.querySelectorAll('[data-name]').forEach(inp => e.belege[+inp.dataset.name].name = inp.value.trim());
     e.person = $('#fPerson').value.trim(); e.date = $('#fDate').value; e.diagnose = $('#fDiag').value.trim(); e.anmerkung = $('#fAnm').value.trim();
     if (!e.belege.length) return alert('Bitte mindestens ein Foto oder PDF der Rechnung hinzufügen.');
     if (!e.person) return alert('Bitte die behandelte Person angeben.');
@@ -480,7 +617,7 @@ async function renderAbrechnen() {
   $('#view').innerHTML = partnerCard + `
     <div class="card"><b>Diese Belege in den Leistungsauftrag aufnehmen:</b>
       <div id="chkList">${open.map(e => `<label class="chk"><input type="checkbox" data-id="${e.id}" checked>
-        <div style="flex:1"><b style="color:var(--ink)">${esc(e.person)}</b> · ${esc(fmtDateShort(e.date))}<div class="small">${esc(e.diagnose)}${e.anmerkung ? ' · ' + esc(e.anmerkung) : ''}${e.fromPartner ? ' · <b>vom Partner</b>' : ''}</div></div>
+        <div style="flex:1"><b style="color:var(--ink)">${esc(e.person)}</b> · ${esc(fmtDateShort(e.date))}<div class="small">${esc(e.diagnose)}${e.anmerkung ? ' · ' + esc(e.anmerkung) : ''}${e.fromPartner ? ' · <b>vom Partner</b>' : ''}</div>${namesHtml(e)}</div>
         <div class="amount" style="color:var(--ink)">${esc(entryTotalText(e))}</div></label>`).join('')}</div>
       <div class="total" id="sum"></div><div class="total small" id="sumKva" style="font-weight:400"></div></div>
     <div class="card"><b>Format</b>${segmented('format', FORMAT_OPTS, pref('format', 'pdf'))}

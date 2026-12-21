@@ -1,5 +1,6 @@
-const CACHE = 'belege-v10';
+const CACHE = 'belege-v12';
 const FILES = ['./', './index.html', './app.js', './pdf.js', './docx.js', './vendor/jszip.min.js', './vendor/pdf-lib.min.js',
+  './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
   './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
