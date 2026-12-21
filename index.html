@@ -25,7 +25,8 @@ nav button{flex:1;border:0;background:none;color:var(--muted);padding:8px 0 10px
 nav button svg{width:24px;height:24px}
 nav button.active{color:var(--accent)}
 .card{background:var(--card);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.05)}
-.entry{display:flex;gap:12px;align-items:center}
+.entry{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.fnames.full{flex-basis:100%;margin-top:-4px;padding-top:8px;border-top:1px solid var(--line)}
 .entry img,.thumbph{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--chip);flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
 .entry .t{flex:1;min-width:0}
 .entry .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -75,7 +76,7 @@ details.hint p{margin:8px 0}
 .thumbwrap{position:relative;flex:none;cursor:zoom-in}
 .thumbcount{position:absolute;right:-4px;bottom:-4px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;border-radius:99px;min-width:20px;height:20px;line-height:20px;text-align:center;padding:0 5px;border:2px solid var(--card)}
 img.pdfthumb{object-position:top;background:#fff;border:1px solid var(--line)}
-.fname{color:var(--ink);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fnames{font-size:13px;color:var(--ink);margin-top:3px;display:flex;flex-direction:column;gap:1px;overflow-wrap:anywhere}
 .viewer{position:fixed;inset:0;z-index:50;background:#111;color:#fff;display:flex;flex-direction:column}
 .viewer .vbar{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px}
 .viewer .vtitle{flex:1;min-width:0;font-weight:600;text-align:center;overflow:hidden}

@@ -4,6 +4,7 @@ Kleine Web-App (PWA) zum Erfassen von Arztbelegen und zum Erstellen des
 „Leistungsauftrags zur Barmenia-Weltpolice“ als PDF.
 
 - Belege fotografieren oder als PDF hinzufügen, Diagnose und Anmerkung frei oder aus Vorschlägen wählen
+- Dateiname bzw. eigene Bezeichnung jeder Rechnung in der Belegliste und beim Abrechnen sichtbar (im Beleg änderbar)
 - Vorschaubild auch für PDF-Rechnungen; Vorschau antippen öffnet die Rechnung im Vollbild (alle Seiten, auch offline)
 - Warnung bei doppelt erfassten Belegen
 - Export als PDF und/oder Word (.docx), wahlweise klein für den E-Mail-Versand

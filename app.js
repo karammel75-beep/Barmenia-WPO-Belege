@@ -306,6 +306,11 @@ function entryTotalText(e) {
   const kva = fmtSums(sumBelege(e.belege, b => !counts(b)));
   return [paid, kva && `KVA ${kva}`].filter(Boolean).join(' · ') || '–';
 }
+// Dateinamen / Bezeichnungen der Rechnungen eines Belegs, gut lesbar statt nur Vorschaubild
+function namesHtml(e, cls = '') {
+  const names = e.belege.map(b => b.name).filter(Boolean);
+  return names.length ? `<div class="fnames ${cls}">${names.map(n => `<span>📎 ${esc(n)}</span>`).join('')}</div>` : '';
+}
 async function entryCard(e) {
   const f = e.belege[0] ? await fileRec(e.belege[0].photoId) : null;
   const n = e.belege.length;
@@ -314,7 +319,7 @@ async function entryCard(e) {
     <div class="t"><b>${esc(e.person || 'Ohne Person')}</b>
       <div class="small">${esc(fmtDateShort(e.date))} · ${esc(e.diagnose || 'keine Diagnose')}</div>
       <div class="small">${esc(e.anmerkung || '')}${e.belege.length > 1 ? ` · ${e.belege.length} Belege` : ''}</div></div>
-    <div><div class="amount">${esc(entryTotalText(e))}</div><div style="text-align:right;margin-top:4px">${e.fromPartner ? '<span class="badge">Partner</span> ' : ''}${e.belege.some(b => b.kind === 'kva') ? '<span class="badge">KVA</span> ' : ''}<span class="badge ${e.status}">${e.status}</span></div></div></div>`;
+    <div><div class="amount">${esc(entryTotalText(e))}</div><div style="text-align:right;margin-top:4px">${e.fromPartner ? '<span class="badge">Partner</span> ' : ''}${e.belege.some(b => b.kind === 'kva') ? '<span class="badge">KVA</span> ' : ''}<span class="badge ${e.status}">${e.status}</span></div></div>${namesHtml(e, 'full')}</div>`;
 }
 
 // ---------- Dateien übernehmen (Auswahl, Zwischenablage, Teilen) ----------
@@ -453,7 +458,9 @@ async function editEntry(e) {
       const f = await fileRec(b.photoId);
       const vis = thumbHtml(f, `data-open="${i}"`, 'pdf');
       const nm = b.name || (f && f.name);
-      h += `<div class="photo">${vis}<div class="in"><div class="small" style="margin-bottom:6px">Rechnung ${i + 1} · Bild antippen zum Ansehen${nm ? `<div class="fname">${esc(nm)}</div>` : ''}</div>
+      h += `<div class="photo">${vis}<div class="in"><div class="small" style="margin-bottom:6px">Rechnung ${i + 1} · Bild antippen zum Ansehen</div>
+        <div class="small" style="margin:0 0 2px">Dateiname / Bezeichnung</div>
+        <input data-name="${i}" value="${esc(nm || '')}" placeholder="z. B. Rechnung Siloam 4711" style="margin-bottom:8px">
         <select data-kind="${i}" style="margin-bottom:8px">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${(b.kind || 'rechnung') === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
         <div class="small" style="margin:0 0 2px">Währung</div>
         <select data-cur="${i}" style="margin-bottom:8px">${currencyOptions(b.currency || s.waehrung)}</select>
@@ -465,6 +472,7 @@ async function editEntry(e) {
     document.querySelectorAll('[data-amt]').forEach(inp => inp.onchange = () => {
       const v = parseAmount(inp.value); e.belege[+inp.dataset.amt].amount = v; inp.value = v != null ? fmtAmount(v) : '';
     });
+    document.querySelectorAll('[data-name]').forEach(inp => inp.onchange = () => { e.belege[+inp.dataset.name].name = inp.value.trim(); });
     document.querySelectorAll('[data-kind]').forEach(sel => sel.onchange = () => {
       e.belege[+sel.dataset.kind].kind = sel.value;
       const anm = $('#fAnm');
@@ -494,6 +502,7 @@ async function editEntry(e) {
   };
   $('#save').onclick = async () => {
     document.querySelectorAll('[data-amt]').forEach(inp => e.belege[+inp.dataset.amt].amount = parseAmount(inp.value));
+    document.querySelectorAll('[data-name]').forEach(inp => e.belege[+inp.dataset.name].name = inp.value.trim());
     e.person = $('#fPerson').value.trim(); e.date = $('#fDate').value; e.diagnose = $('#fDiag').value.trim(); e.anmerkung = $('#fAnm').value.trim();
     if (!e.belege.length) return alert('Bitte mindestens ein Foto oder PDF der Rechnung hinzufügen.');
     if (!e.person) return alert('Bitte die behandelte Person angeben.');
@@ -608,7 +617,7 @@ async function renderAbrechnen() {
   $('#view').innerHTML = partnerCard + `
     <div class="card"><b>Diese Belege in den Leistungsauftrag aufnehmen:</b>
       <div id="chkList">${open.map(e => `<label class="chk"><input type="checkbox" data-id="${e.id}" checked>
-        <div style="flex:1"><b style="color:var(--ink)">${esc(e.person)}</b> · ${esc(fmtDateShort(e.date))}<div class="small">${esc(e.diagnose)}${e.anmerkung ? ' · ' + esc(e.anmerkung) : ''}${e.fromPartner ? ' · <b>vom Partner</b>' : ''}</div></div>
+        <div style="flex:1"><b style="color:var(--ink)">${esc(e.person)}</b> · ${esc(fmtDateShort(e.date))}<div class="small">${esc(e.diagnose)}${e.anmerkung ? ' · ' + esc(e.anmerkung) : ''}${e.fromPartner ? ' · <b>vom Partner</b>' : ''}</div>${namesHtml(e)}</div>
         <div class="amount" style="color:var(--ink)">${esc(entryTotalText(e))}</div></label>`).join('')}</div>
       <div class="total" id="sum"></div><div class="total small" id="sumKva" style="font-weight:400"></div></div>
     <div class="card"><b>Format</b>${segmented('format', FORMAT_OPTS, pref('format', 'pdf'))}
