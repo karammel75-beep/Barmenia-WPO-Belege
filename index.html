@@ -26,7 +26,7 @@ nav button svg{width:24px;height:24px}
 nav button.active{color:var(--accent)}
 .card{background:var(--card);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.05)}
 .entry{display:flex;gap:12px;align-items:center}
-.entry img,.thumbph{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--chip);flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
+.entry img,.thumbph{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--chip);flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
 .entry .t{flex:1;min-width:0}
 .entry .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .small{font-size:13px;color:var(--muted)}
@@ -72,6 +72,20 @@ details.hint summary{cursor:pointer;list-style:none}
 details.hint summary::-webkit-details-marker{display:none}
 details.hint p{margin:8px 0}
 .seg{margin-top:6px;flex-wrap:wrap}
+.thumbwrap{position:relative;flex:none;cursor:zoom-in}
+.thumbcount{position:absolute;right:-4px;bottom:-4px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;border-radius:99px;min-width:20px;height:20px;line-height:20px;text-align:center;padding:0 5px;border:2px solid var(--card)}
+img.pdfthumb{object-position:top;background:#fff;border:1px solid var(--line)}
+.fname{color:var(--ink);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viewer{position:fixed;inset:0;z-index:50;background:#111;color:#fff;display:flex;flex-direction:column}
+.viewer .vbar{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px}
+.viewer .vtitle{flex:1;min-width:0;font-weight:600;text-align:center;overflow:hidden}
+.viewer .vtitle .small{color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+.viewer .vbtn{border:0;background:#333;color:#fff;border-radius:99px;min-width:44px;height:44px;font:inherit;font-size:22px;padding:0 12px}
+.viewer .vbtn.wide{width:100%;font-size:16px;font-weight:600}
+.viewer .vbody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 8px;display:flex;flex-direction:column;gap:8px;align-items:center}
+.viewer .vbody img,.viewer .vbody canvas{width:100%;max-width:1000px;height:auto;background:#fff;border-radius:4px}
+.viewer .vbody .empty{color:#bbb}
+.viewer .vfoot{padding:8px 8px calc(env(safe-area-inset-bottom) + 8px)}
 </style>
 </head>
 <body>
