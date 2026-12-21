@@ -66,11 +66,15 @@ const DB = (() => {
       t.onabort = () => rej(t.error);
     });
   }
+  const putRaw = (store, val, key) => tx(store, 'readwrite', s => key === undefined ? s.put(val) : s.put(val, key));
+  const delRaw = (store, key) => tx(store, 'readwrite', s => s.delete(key));
+  // put/del merken sich Änderungen für den Cloud-Abgleich, putRaw/delRaw nicht (für Daten aus der Cloud)
   return {
     get: (store, key) => tx(store, 'readonly', s => s.get(key)),
     all: (store) => tx(store, 'readonly', s => s.getAll()),
-    put: (store, val, key) => tx(store, 'readwrite', s => key === undefined ? s.put(val) : s.put(val, key)),
-    del: (store, key) => tx(store, 'readwrite', s => s.delete(key)),
+    put: async (store, val, key) => { const r = await putRaw(store, val, key); Cloud.track(store, key === undefined ? val.id : key, 'put'); return r; },
+    del: async (store, key) => { const r = await delRaw(store, key); Cloud.track(store, key, 'del'); return r; },
+    putRaw, delRaw,
   };
 })();
 
@@ -293,8 +297,9 @@ async function fileRec(id) { return DB.get('files', id); }
 let currentTab = 'belege';
 let belegFilter = 'offen';
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
+let editing = false; // true, solange ein Beleg bearbeitet wird (dann nicht neu zeichnen)
 function go(tab) {
-  currentTab = tab;
+  currentTab = tab; editing = false;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   window.scrollTo(0, 0);
   ({ belege: renderBelege, abrechnen: renderAbrechnen, archiv: renderArchiv, einstellungen: renderSettings })[tab]();
@@ -414,6 +419,7 @@ function suggestSelect(id, options, used) {
 }
 
 async function editEntry(e) {
+  editing = true;
   const s = await getSettings();
   const persons = personList(s);
   if (e.person && !persons.includes(e.person)) persons.push(e.person);
@@ -723,8 +729,9 @@ async function renderSettings() {
       <div class="row"><button class="btn secondary" id="sigClear">Löschen</button></div>
     </div>
     <button class="btn" id="saveS">Einstellungen speichern</button>
+    <h2>Abgleich Handy & Computer</h2><div class="card" id="cloudCard"></div>
     <h2>Sicherung & zweites Handy</h2><div class="card">
-      <div class="small">Alle Daten liegen nur auf diesem Handy. Mit einer Sicherung kannst du sie aufbewahren oder per AirDrop aufs Handy deines Partners übertragen. Einrichtungsdateien (nur Einstellungen) lädst du hier ebenfalls.</div>
+      <div class="small">Ohne Abgleich liegen alle Daten nur auf diesem Gerät. Mit einer Sicherung kannst du sie aufbewahren oder per AirDrop aufs Handy deines Partners übertragen. Einrichtungsdateien (nur Einstellungen) lädst du hier ebenfalls.</div>
       <button class="btn secondary" id="exp">Sicherung erstellen (mit Fotos)</button>
       <button class="btn secondary" id="expS">Nur Einstellungen exportieren</button>
       <label class="btn secondary" style="color:var(--ink)">Sicherung / Einrichtung laden<input type="file" id="imp" accept="application/json,.json" hidden></label>
@@ -753,14 +760,67 @@ async function renderSettings() {
     n.signature = dirty ? cv.toDataURL('image/png') : sigData;
     await saveSettings(n); toast('Einstellungen gespeichert');
   };
+  renderCloudCard();
   $('#exp').onclick = () => exportBackup(true);
   $('#expS').onclick = () => exportBackup(false);
   $('#imp').onchange = async ev => { const f = ev.target.files[0]; if (f) await importBackup(f); ev.target.value = ''; };
 }
 
+// ---------- Abgleich (Supabase) ----------
+const timeText = t => t ? new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
+function renderCloudCard() {
+  const box = $('#cloudCard'); if (!box) return;
+  const c = Cloud.info(), st = c.status;
+  if (c.active) {
+    box.innerHTML = `<div><b>✓ Verbunden</b> als ${esc(c.email)}</div>
+      <div class="small">Zuletzt abgeglichen: ${timeText(c.lastSync)}${c.pending ? ` · ${c.pending} Änderungen warten` : ''}</div>
+      ${st.msg ? `<div class="cloudmsg ${st.state === 'error' || st.state === 'login' ? 'err' : ''}">${esc(st.msg)}</div>` : ''}
+      <div class="small" style="margin-top:6px">Belege, die du hier oder auf deinem anderen Gerät erfasst, erscheinen automatisch auf beiden. Alles wird vor dem Hochladen mit deinem Belege-Passwort verschlüsselt.</div>
+      <button class="btn secondary" id="cSync">Jetzt abgleichen</button>
+      <button class="btn danger" id="cOff">Abgleich auf diesem Gerät beenden</button>`;
+    $('#cSync').onclick = async () => { $('#cSync').disabled = true; await Cloud.sync(); renderCloudCard(); };
+    $('#cOff').onclick = async () => {
+      if (!confirm('Abgleich auf diesem Gerät beenden? Die Belege bleiben auf diesem Gerät und in der Cloud erhalten.')) return;
+      await Cloud.disconnect(); renderCloudCard(); updateCloudBadge();
+    };
+    return;
+  }
+  const again = c.userId && c.url;
+  box.innerHTML = `<div class="small">${again ? 'Bitte melde dich wieder an, damit der Abgleich weiterläuft.' : 'Damit deine Belege auf Handy und Computer gleich sind, verbindest du beide Geräte mit deinem eigenen, kostenlosen Supabase-Speicher. Die Anleitung bekommst du von Claude.'}</div>
+    <label>Supabase-Adresse (Project URL)</label><input id="cUrl" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off">
+    <label>Schlüssel (Publishable key / anon key)</label><input id="cKey" value="${esc(c.key || '')}" placeholder="sb_publishable_…" autocapitalize="off" autocorrect="off">
+    <label>E-Mail des Supabase-Benutzers</label><input id="cMail" type="email" value="${esc(c.email || '')}" autocapitalize="off">
+    <label>Konto-Passwort</label><input id="cPw" type="password" autocomplete="current-password">
+    <label>Belege-Passwort (zum Verschlüsseln, auf allen Geräten gleich)</label><input id="cSec" type="password" autocomplete="off">
+    <div class="small">Das Belege-Passwort verlässt das Gerät nie. Gut aufschreiben: ohne es lassen sich die Belege aus der Cloud nicht mehr öffnen.</div>
+    ${st.msg && st.state !== 'off' ? `<div class="cloudmsg err">${esc(st.msg)}</div>` : ''}
+    <div class="cloudmsg err" id="cErr"></div>
+    <button class="btn" id="cOn">${again ? 'Wieder verbinden' : 'Verbinden'}</button>`;
+  $('#cOn').onclick = async () => {
+    const b = $('#cOn'); b.disabled = true; b.textContent = 'Verbinde …'; $('#cErr').textContent = '';
+    try {
+      await Cloud.connect({ url: $('#cUrl').value, key: $('#cKey').value, email: $('#cMail').value, password: $('#cPw').value, secret: $('#cSec').value });
+      toast('Verbunden'); renderCloudCard(); updateCloudBadge();
+    } catch (err) { $('#cErr').textContent = err.message; b.disabled = false; b.textContent = again ? 'Wieder verbinden' : 'Verbinden'; }
+  };
+}
+function updateCloudBadge() {
+  const el = $('#cloudState'), c = Cloud.info(), st = c.status;
+  if (!c.active && st.state !== 'login') { el.hidden = true; return; }
+  el.hidden = false;
+  const map = { busy: ['☁︎ …', ''], ok: ['☁︎ ✓', 'ok'], idle: ['☁︎', ''], offline: ['☁︎ offline', ''], error: ['☁︎ Fehler', 'err'], login: ['☁︎ Anmelden', 'err'] };
+  const [t, cls] = map[st.state] || ['☁︎', ''];
+  el.textContent = t; el.className = cls; el.title = st.msg || 'Abgleich';
+}
+$('#cloudState').onclick = () => go('einstellungen');
+Cloud.onStatus(() => { updateCloudBadge(); if (currentTab === 'einstellungen' && !editing && !document.activeElement?.closest?.('#cloudCard')) renderCloudCard(); });
+// Neue Daten vom anderen Gerät: Ansicht auffrischen, aber nicht beim Bearbeiten oder Abrechnen stören
+Cloud.onChange(() => { if (!editing && !$('.viewer') && (currentTab === 'belege' || currentTab === 'archiv')) go(currentTab); });
+
 const blobToB64 = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
 async function exportBackup(full) {
   const data = { app: 'weltpolice-belege', version: 1, created: new Date().toISOString(), settings: await getSettings() };
+  const ci = Cloud.info(); if (ci.url) data.cloud = { url: ci.url, key: ci.key, email: ci.email }; // ohne Passwörter
   if (full) {
     data.entries = await DB.all('entries'); data.claims = await DB.all('claims');
     data.files = await Promise.all((await DB.all('files')).map(async f => ({ id: f.id, type: f.type, thumb: f.thumb, data: await blobToB64(f.blob) })));
@@ -838,6 +898,7 @@ async function importBackup(file) {
   if (data.kind === 'partner') return importPartner(file);
   const parts = [data.settings && 'Einstellungen', data.entries && `${data.entries.length} Belege`].filter(Boolean).join(' und ');
   if (!confirm(`${parts} laden? Vorhandene Einträge mit gleicher Kennung werden ersetzt, alles andere bleibt erhalten.`)) return;
+  if (data.cloud) await Cloud.setConfig(data.cloud);
   if (data.settings) {
     const cur = await getSettings();
     const ns = { ...cur, ...data.settings };
@@ -857,4 +918,5 @@ async function importBackup(file) {
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 go('belege');
+Cloud.start().then(updateCloudBadge).catch(err => console.warn('Abgleich', err));
 takeSharedFiles();

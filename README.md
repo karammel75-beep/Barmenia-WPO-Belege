@@ -12,6 +12,8 @@ Kleine Web-App (PWA) zum Erfassen von Arztbelegen und zum Erstellen des
 - PDF mit Tabelle, Summe, Konto, Unterschrift und allen Belegen, teilbar per E-Mail
 - PDF-Vorschau mit [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0, `vendor/pdfjs/`)
 - **Alle Daten bleiben lokal auf dem Gerät** (IndexedDB). Dieses Repository enthält nur den App-Code.
+- Optional: **Abgleich zwischen Handy und Computer** über ein eigenes Supabase-Projekt, Ende-zu-Ende-verschlüsselt
+  mit einem Belege-Passwort (`cloud.js`). Einrichtung: [SUPABASE.md](SUPABASE.md)
 
 Installation auf dem iPhone: Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“.
 
