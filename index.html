@@ -73,6 +73,9 @@ details.hint summary{cursor:pointer;list-style:none}
 details.hint summary::-webkit-details-marker{display:none}
 details.hint p{margin:8px 0}
 .seg{margin-top:6px;flex-wrap:wrap}
+#cloudState{border:0;background:var(--chip);color:var(--muted);border-radius:99px;font:inherit;font-size:12px;padding:6px 10px;white-space:nowrap}
+#cloudState.err{color:var(--danger)}#cloudState.ok{color:var(--ok)}
+.cloudmsg{font-size:14px;margin:8px 0}.cloudmsg.err{color:var(--danger)}
 .thumbwrap{position:relative;flex:none;cursor:zoom-in}
 .thumbcount{position:absolute;right:-4px;bottom:-4px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;border-radius:99px;min-width:20px;height:20px;line-height:20px;text-align:center;padding:0 5px;border:2px solid var(--card)}
 img.pdfthumb{object-position:top;background:#fff;border:1px solid var(--line)}
@@ -90,7 +93,7 @@ img.pdfthumb{object-position:top;background:#fff;border:1px solid var(--line)}
 </style>
 </head>
 <body>
-<header><h1 id="title">Belege</h1><span id="headAction"></span></header>
+<header><h1 id="title">Belege</h1><button id="cloudState" hidden></button><span id="headAction"></span></header>
 <main id="view"></main>
 <nav>
   <button data-tab="belege" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>Belege</button>
@@ -103,6 +106,7 @@ img.pdfthumb{object-position:top;background:#fff;border:1px solid var(--line)}
 <script src="pdf.js"></script>
 <script src="vendor/jszip.min.js"></script>
 <script src="docx.js"></script>
+<script src="cloud.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
