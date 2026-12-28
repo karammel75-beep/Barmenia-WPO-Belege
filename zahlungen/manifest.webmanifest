@@ -1,6 +1,6 @@
 {
-  "name": "Zahlungen & Vorschüsse",
-  "short_name": "Zahlungen",
+  "name": "Gehälter und Zahlungen",
+  "short_name": "Gehälter & Zahlungen",
   "description": "Erinnert an wiederkehrende Zahlungen und notiert, wann wie viel gezahlt wurde, inklusive Vorauszahlungen.",
   "lang": "de",
   "start_url": "./",
