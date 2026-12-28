@@ -17,7 +17,7 @@ Kleine Web-App (PWA) zum Erfassen von Arztbelegen und zum Erstellen des
 
 Installation auf dem iPhone: Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“.
 
-## Zahlungen & Vorschüsse (`/zahlungen/`)
+## Gehälter und Zahlungen (`/zahlungen/`)
 
 Zweite kleine App im Unterordner `zahlungen/`: erinnert an wiederkehrende Zahlungen
 (z. B. Haushälterin am 9. jedes Monats) und notiert jede Zahlung mit Datum und Betrag.

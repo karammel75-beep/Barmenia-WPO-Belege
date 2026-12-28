@@ -120,7 +120,7 @@ function render() {
 }
 
 function renderHome() {
-  $('#title').textContent = 'Zahlungen';
+  $('#title').textContent = 'Gehälter und Zahlungen';
   $('#back').hidden = true;
   if (!db.posten.length) {
     main.innerHTML = `
@@ -354,7 +354,7 @@ function icsFor(p) {
     'BEGIN:VEVENT', `UID:zahlung-${p.id}@zahlungen-app`, `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${isoDate(next).replace(/-/g, '')}`, `RRULE:${rule}`,
     `SUMMARY:${txt(`💰 ${p.name} bezahlen`)}`,
-    `DESCRIPTION:${txt(`Monatliche Zahlung an ${p.name} (${money(rateFor(p, c.cur), p.waehrung)}). Vor dem Bezahlen in der Zahlungen-App nachsehen, ob schon im Voraus bezahlt wurde:\n${appUrl}`)}`,
+    `DESCRIPTION:${txt(`Monatliche Zahlung an ${p.name} (${money(rateFor(p, c.cur), p.waehrung)}). Vor dem Bezahlen in der App „Gehälter und Zahlungen“ nachsehen, ob schon im Voraus bezahlt wurde:\n${appUrl}`)}`,
     `URL:${appUrl}`, 'TRANSP:TRANSPARENT',
     ...(v > 0 ? alarm(v === 1 ? '-PT15H' : `-P${v - 1}DT15H`, `${p.name}: Zahlung in ${v} Tag${v > 1 ? 'en' : ''} fällig`) : []),
     ...alarm('PT8H', `${p.name}: Zahlung heute fällig`),
@@ -395,7 +395,7 @@ function shareSummary(p) {
 
 async function exportBackup() {
   const json = JSON.stringify({ app: 'zahlungen', version: 1, gespeichert: new Date().toISOString(), ...db }, null, 2);
-  const file = new File([json], `Zahlungen-Sicherung-${isoDate(today())}.json`, { type: 'application/json' });
+  const file = new File([json], `Gehaelter-und-Zahlungen-Sicherung-${isoDate(today())}.json`, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }

@@ -10,8 +10,8 @@ DTSTART;VALUE=DATE:20261209
 DTEND;VALUE=DATE:20261210
 RRULE:FREQ=MONTHLY;BYMONTHDAY=9
 SUMMARY:💰 Haushälterin bezahlen
-DESCRIPTION:Monatliche Zahlung an die Haushälterin. Vor dem Bezahlen in der Zahlungen-App nachsehen\, ob schon im Voraus bezahlt wurde:\nhttps://karammel75-beep.github.io/barmenia-wpo-belege/zahlungen/
-URL:https://karammel75-beep.github.io/barmenia-wpo-belege/zahlungen/
+DESCRIPTION:Monatliche Zahlung an die Haushälterin. Vor dem Bezahlen in der App „Gehälter und Zahlungen“ nachsehen\, ob schon im Voraus bezahlt wurde:\nhttps://karammel75-beep.github.io/Barmenia-WPO-Belege/zahlungen/
+URL:https://karammel75-beep.github.io/Barmenia-WPO-Belege/zahlungen/
 TRANSP:TRANSPARENT
 BEGIN:VALARM
 ACTION:DISPLAY
