@@ -2,24 +2,29 @@
 // Weltpolice Belege – alle Daten bleiben lokal in IndexedDB auf dem Gerät.
 
 // ---------- Vorschläge ----------
+// Anmerkung = welcher Arzt / welche Leistung (Arzttyp, Behandlung, Medikamente …)
 const ANMERKUNG_VORSCHLAEGE = [
+  'Allgemeinarzt / Hausarzt', 'Kinderarzt', 'HNO-Arzt', 'Hautarzt', 'Frauenarzt', 'Orthopäde', 'Internist',
+  'Augenarzt', 'Zahnarzt', 'Kieferorthopäde / Zahnorthopäde',
   'Arztbesuch', 'Arztbesuch und Medikamente', 'Facharztbesuch', 'Kontrolluntersuchung',
   'Medikamente (Apotheke)', 'Laboruntersuchung', 'Röntgen / Ultraschall', 'MRT / CT',
   'Notaufnahme', 'Krankenhaus ambulant', 'Krankenhaus stationär',
   'Wundbehandlung und Naht', 'Verbandwechsel & Wundbehandlung', 'Fäden ziehen und Wundbehandlung',
-  'Zahnarzt', 'Zahnreinigung (Prophylaxe)', 'Kariesbehandlung / Füllung', 'Inlay', 'Wurzelbehandlung',
-  'Zahnextraktion', 'Zahnorthopäde', 'Zahnspange Kostenvoranschlag',
+  'Zahnreinigung (Prophylaxe)', 'Kariesbehandlung / Füllung', 'Inlay', 'Wurzelbehandlung',
+  'Zahnextraktion', 'Zahnspange Kostenvoranschlag',
   'Kostenvoranschlag – Bitte um Genehmigung', 'Anzahlung (Teilbetrag) laut Kostenvoranschlag',
   'Kostenvoranschlag mit Anzahlung – Bitte um Genehmigung und Erstattung der Anzahlung', 'Restzahlung laut genehmigtem Kostenvoranschlag',
   'Augenarzt und Neuverschreibung', 'Brille / Kontaktlinsen',
   'Physiotherapie (ärztlich verordnet)', 'Impfung', 'Vorsorgeuntersuchung', 'Hilfsmittel', 'Krankentransport',
 ];
+// Diagnose = was der Patient hat (Befund, Beschwerden), ohne Arzttyp
 const DIAGNOSE_VORSCHLAEGE = [
-  'Erkältung / grippaler Infekt', 'Halsschmerzen', 'Fieber', 'Husten / Bronchitis', 'Ohrenschmerzen',
+  'Erkältung / grippaler Infekt', 'Halsschmerzen', 'Mandelentzündung', 'Fieber', 'Husten / Bronchitis',
+  'Ohrenschmerzen / Mittelohrentzündung', 'Nasennebenhöhlenentzündung',
   'Magen-Darm-Infekt', 'Durchfall', 'Hautausschlag', 'Allergie', 'Insektenstich', 'Dengue-Verdacht',
   'Rückenschmerzen', 'Kopfschmerzen / Migräne', 'Unfall mit Verletzung', 'Nachbehandlung Verletzung',
-  'Zahnarztbesuch – Karies', 'Zahnarztbesuch – Zahnschmerzen', 'Zahnreinigung', 'Kieferorthopädie',
-  'Kontrolle Sicht und Augen', 'Bindehautentzündung', 'Vorsorge / Check-up', 'Impfung',
+  'Karies', 'Zahnschmerzen', 'Inlayverlust', 'Zahnfehlstellung (schiefe Zähne)', 'Zahnstein / Prophylaxe',
+  'Sehschwäche / Kontrolle der Augen', 'Bindehautentzündung', 'Vorsorge ohne Befund', 'Impfschutz',
 ];
 const WAEHRUNGEN = ['IDR', 'EUR'];
 let usedCurrencies = []; // eigene Währungen, die schon verwendet wurden
@@ -410,10 +415,10 @@ async function renderBelege() {
   fillPdfThumbs();
 }
 
-function suggestSelect(id, options, used) {
+function suggestSelect(id, options, used, prompt) {
   const extra = used.filter(u => !options.includes(u));
   const opt = arr => arr.map(o => `<option>${esc(o)}</option>`).join('');
-  return `<select class="suggest" id="${id}"><option value="">▾ Vorschlag wählen …</option>
+  return `<select class="suggest" id="${id}"><option value="">▾ ${esc(prompt)}</option>
     ${extra.length ? `<optgroup label="Zuletzt verwendet">${opt(extra)}</optgroup>` : ''}
     <optgroup label="Vorschläge">${opt(options)}</optgroup></select>`;
 }
@@ -436,10 +441,10 @@ async function editEntry(e) {
     <div class="card">
       <label>Behandelte Person</label>${personField}
       <label>Behandlungs-/Bezugsdatum</label><input type="date" id="fDate" value="${esc(e.date)}">
-      <label>Diagnose</label><input id="fDiag" value="${esc(e.diagnose)}" placeholder="z. B. HNO – Halsschmerzen">
-      ${suggestSelect('sDiag', DIAGNOSE_VORSCHLAEGE, used('diagnose'))}
-      <label>Anmerkung (Art der Leistung)</label><input id="fAnm" value="${esc(e.anmerkung)}" placeholder="z. B. Arztbesuch und Medikamente">
-      ${suggestSelect('sAnm', ANMERKUNG_VORSCHLAEGE, used('anmerkung'))}
+      <label for="fDiag">Diagnose (was hat die Person?)</label><input id="fDiag" value="${esc(e.diagnose)}" placeholder="z. B. Halsschmerzen">
+      ${suggestSelect('sDiag', DIAGNOSE_VORSCHLAEGE, used('diagnose'), 'Diagnose wählen …')}
+      <label for="fAnm">Anmerkung (welcher Arzt, welche Leistung?)</label><input id="fAnm" value="${esc(e.anmerkung)}" placeholder="z. B. HNO-Arzt, Arztbesuch und Medikamente">
+      ${suggestSelect('sAnm', ANMERKUNG_VORSCHLAEGE, used('anmerkung'), 'Arzt / Leistung wählen …')}
     </div>
     <div class="card">
       <b>Belege / Rechnungen</b>
