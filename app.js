@@ -304,7 +304,7 @@ let belegFilter = 'offen';
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
 let editing = false; // true, solange ein Beleg bearbeitet wird (dann nicht neu zeichnen)
 function go(tab) {
-  currentTab = tab; editing = false;
+  currentTab = tab; editing = false; editCtx = null;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   window.scrollTo(0, 0);
   ({ belege: renderBelege, abrechnen: renderAbrechnen, archiv: renderArchiv, einstellungen: renderSettings })[tab]();
@@ -332,6 +332,52 @@ async function entryCard(e) {
     <div><div class="amount">${esc(entryTotalText(e))}</div><div style="text-align:right;margin-top:4px">${e.fromPartner ? '<span class="badge">Partner</span> ' : ''}${e.belege.some(b => b.kind === 'kva') ? '<span class="badge">KVA</span> ' : ''}<span class="badge ${e.status}">${e.status}</span></div></div>${namesHtml(e, 'full')}</div>`;
 }
 
+// ---------- Datum und Betrag aus dem Beleg lesen (auf dem Gerät) ----------
+const ocrState = new Map(); // photoId → { status: 'laeuft' | 'fertig' | 'nichts' | 'fehler', date, amount, currency }
+let editCtx = null;          // aktuell geöffneter Beleg im Formular: { e, s, dateAuto, rerender }
+async function readBeleg(b) {
+  const f = await fileRec(b.photoId);
+  if (!f) throw new Error('Datei fehlt');
+  return window.BelegOCR.read(f, { openPdf, renderPdfPage, closePdf }, todayIso());
+}
+// Liest einen Beleg und trägt fehlende Werte ein. force: auch vorhandene Werte überschreiben (Knopf „Aus Beleg lesen“).
+async function autoFill(e, b, force = false) {
+  if (!window.BelegOCR || ocrState.get(b.photoId)?.status === 'laeuft') return;
+  ocrState.set(b.photoId, { status: 'laeuft' });
+  editCtx?.e === e && editCtx.rerender();
+  let r;
+  try { r = await readBeleg(b); }
+  catch (err) { console.warn(err); ocrState.set(b.photoId, { status: 'fehler' }); editCtx?.e === e && editCtx.rerender(); return; }
+  const st = { status: r.date || r.amount != null ? 'fertig' : 'nichts', date: r.date, amount: r.amount, currency: r.currency };
+  ocrState.set(b.photoId, st);
+  if (!e.belege.includes(b)) return;
+  const ctx = editCtx?.e === e ? editCtx : null;
+  // Betrag des jeweiligen Belegs
+  if (r.amount != null && (force || b.amount == null)) {
+    b.amount = r.amount;
+    if (r.currency && (force || !ctx || b.currency === ctx.s.waehrung)) b.currency = r.currency;
+    if (b.currency === 'IDR') b.amount = Math.round(b.amount);
+    st.filledAmount = true;
+  }
+  // Behandlungsdatum: nur übernehmen, solange es nicht von Hand geändert wurde
+  if (r.date && ctx && (force || ctx.dateAuto)) {
+    const inp = $('#fDate');
+    if (inp && (force || e.belege.indexOf(b) === 0 || !ctx.dateFromOcr)) { inp.value = r.date; e.date = r.date; ctx.dateFromOcr = true; st.filledDate = true; }
+  }
+  ctx && ctx.rerender();
+}
+function ocrHint(b) {
+  const st = ocrState.get(b.photoId);
+  if (!st) return '';
+  if (st.status === 'laeuft') return '<div class="ocr run">🔍 Datum und Betrag werden gelesen …</div>';
+  if (st.status === 'fehler') return '<div class="ocr warn">Konnte den Beleg nicht lesen. Bitte Datum und Betrag eintragen.</div>';
+  if (st.status === 'nichts') return '<div class="ocr warn">Datum und Betrag nicht erkannt, bitte eintragen.</div>';
+  const parts = [];
+  if (st.date) parts.push(fmtDateShort(st.date));
+  if (st.amount != null) parts.push(`${st.currency || b.currency} ${fmtAmount(st.amount)}`);
+  return `<div class="ocr ok">✓ Aus dem Beleg gelesen: ${esc(parts.join(' · '))}. Bitte kurz prüfen.</div>`;
+}
+
 // ---------- Dateien übernehmen (Auswahl, Zwischenablage, Teilen) ----------
 async function newEntryFromFiles(files) {
   files = files.filter(f => f && (/^image\//.test(f.type) || f.type === 'application/pdf' || /\.(pdf|jpe?g|png|heic)$/i.test(f.name || '')));
@@ -342,7 +388,9 @@ async function newEntryFromFiles(files) {
   for (const f of files) belege.push({ ...(await storeFile(f)), amount: null, currency: s.waehrung, kind: 'rechnung' });
   const dups = (await findDuplicates({ id: '', person: '', date: '', belege })).filter(m => !m.startsWith('Gleiche'));
   if (dups.length) alert('⚠️ Achtung, möglicherweise doppelt:\n\n' + dups.join('\n'));
-  editEntry({ id: uid(), person: personList(s)[0] || '', date: todayIso(), diagnose: '', anmerkung: '', belege, status: 'offen', isNew: true });
+  const e = { id: uid(), person: personList(s)[0] || '', date: todayIso(), diagnose: '', anmerkung: '', belege, status: 'offen', isNew: true };
+  await editEntry(e);
+  for (const b of belege) await autoFill(e, b);
 }
 async function filesFromClipboard() {
   const out = [];
@@ -432,6 +480,7 @@ async function editEntry(e) {
   usedCurrencies = [...new Set(all.flatMap(x => x.belege.map(b => b.currency)).filter(c => c && !WAEHRUNGEN.includes(c)))].sort();
   const used = k => [...new Set(all.map(x => x[k]).filter(Boolean))].sort();
   const locked = e.status !== 'offen';
+  editCtx = { e, s, dateAuto: !!e.isNew, dateFromOcr: false, rerender: () => {} };
   setHeader(e.isNew ? 'Neuer Beleg' : 'Beleg bearbeiten', '');
   const personField = persons.length
     ? `<select id="fPerson">${persons.map(p => `<option ${p === e.person ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`
@@ -477,7 +526,8 @@ async function editEntry(e) {
         <select data-cur="${i}" style="margin-bottom:8px">${currencyOptions(b.currency || s.waehrung)}</select>
         <div class="small" style="margin:0 0 2px">Betrag</div>
         <input inputmode="decimal" data-amt="${i}" placeholder="Betrag" value="${b.amount != null ? esc(fmtAmount(b.amount)) : ''}">
-        <button class="rm" data-rm="${i}">Entfernen</button></div></div>`;
+        ${ocrHint(b)}
+        <div class="row" style="justify-content:space-between"><button class="rm" data-rm="${i}">Entfernen</button>${locked ? '' : `<button class="rm read" data-ocr="${i}">🔍 Aus Beleg lesen</button>`}</div></div></div>`;
     }
     $('#photos').innerHTML = h || '<div class="small" style="padding:10px 0">Noch kein Foto.</div>';
     document.querySelectorAll('[data-amt]').forEach(inp => inp.onchange = () => {
@@ -500,16 +550,29 @@ async function editEntry(e) {
       renderPhotos();
     });
     document.querySelectorAll('#photos [data-open]').forEach(el => el.onclick = () => showViewer(e.belege, +el.dataset.open));
+    document.querySelectorAll('[data-ocr]').forEach(btn => btn.onclick = () => autoFill(e, e.belege[+btn.dataset.ocr], true));
     fillPdfThumbs();
   }
-  renderPhotos();
-  $('#pasteMore').onclick = async () => {
-    for (const f of await filesFromClipboard()) e.belege.push({ ...(await storeFile(f)), amount: null, currency: s.waehrung, kind: 'rechnung' });
+  // Neu zeichnen, ohne bereits eingetippte Beträge oder Namen zu verlieren
+  editCtx.rerender = () => {
+    if (editCtx?.e !== e || !$('#photos')) return;
+    document.querySelectorAll('[data-amt]').forEach(inp => { const b = e.belege[+inp.dataset.amt]; if (b && document.activeElement === inp && inp.value.trim()) b.amount = parseAmount(inp.value); });
+    document.querySelectorAll('[data-name]').forEach(inp => { const b = e.belege[+inp.dataset.name]; if (b) b.name = inp.value.trim(); });
     renderPhotos();
   };
+  $('#fDate').addEventListener('input', () => { editCtx.dateAuto = false; });
+  renderPhotos();
+  $('#pasteMore').onclick = async () => {
+    const added = [];
+    for (const f of await filesFromClipboard()) { const b = { ...(await storeFile(f)), amount: null, currency: s.waehrung, kind: 'rechnung' }; e.belege.push(b); added.push(b); }
+    renderPhotos();
+    for (const b of added) await autoFill(e, b);
+  };
   $('#addFile').onchange = async ev => {
-    for (const f of ev.target.files) e.belege.push({ ...(await storeFile(f)), amount: null, currency: s.waehrung });
+    const added = [];
+    for (const f of ev.target.files) { const b = { ...(await storeFile(f)), amount: null, currency: s.waehrung, kind: 'rechnung' }; e.belege.push(b); added.push(b); }
     ev.target.value = ''; renderPhotos();
+    for (const b of added) await autoFill(e, b);
   };
   $('#save').onclick = async () => {
     document.querySelectorAll('[data-amt]').forEach(inp => e.belege[+inp.dataset.amt].amount = parseAmount(inp.value));

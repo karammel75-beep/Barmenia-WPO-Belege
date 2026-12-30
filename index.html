@@ -51,6 +51,9 @@ textarea{min-height:80px}
 .photo .in{padding:10px;flex:1;min-width:0}
 .photo .in .row select{flex:0 0 84px}
 .photo .in input,.photo .in select{padding:10px 8px;font-size:16px}
+.photo .ocr{font-size:13px;margin-top:8px;padding:6px 8px;border-radius:8px;line-height:1.35}
+.photo .ocr.ok{background:rgba(46,158,91,.14);color:var(--ok)}.photo .ocr.run{background:var(--chip);color:var(--muted)}.photo .ocr.warn{background:rgba(199,119,0,.14);color:var(--warn)}
+.photo .rm.read{color:var(--accent);flex:0 0 auto;text-align:right}.photo .in .row .rm{flex:0 0 auto}
 .photo .rm{border:0;background:none;color:var(--danger);font-size:14px;padding:8px 0 0}
 .addrow{display:flex;gap:8px;margin-top:10px}.addrow label.btn{margin:0;color:var(--accent-ink)}
 .addrow label.btn.secondary{color:var(--ink)}
@@ -107,6 +110,7 @@ img.pdfthumb{object-position:top;background:#fff;border:1px solid var(--line)}
 <script src="vendor/jszip.min.js"></script>
 <script src="docx.js"></script>
 <script src="cloud.js"></script>
+<script src="ocr.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
