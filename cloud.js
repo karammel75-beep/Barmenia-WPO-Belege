@@ -99,9 +99,9 @@ const Cloud = (() => {
     pending.set(`${kind}|${key}`, `${op}:${++seq}`);
     savePending(); schedule(1500);
   }
-  async function queueAll() {
+  async function queueAll(withSettings = true) {
     for (const kind of KINDS) for (const r of await DB.all(kind)) pending.set(`${kind}|${r.id}`, `put:${++seq}`);
-    if (await DB.get('kv', 'settings')) pending.set('settings|settings', `put:${++seq}`);
+    if (withSettings && await DB.get('kv', 'settings')) pending.set('settings|settings', `put:${++seq}`);
     await savePending();
   }
 
@@ -233,7 +233,9 @@ const Cloud = (() => {
       if (!cfg.device) cfg.device = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       await saveCfg();
       try { await DB.putRaw('kv', cryptoKey, 'cloudKey'); } catch (e) { console.warn('Schlüssel nicht gespeichert', e); }
-      await queueAll();
+      // Zweites Gerät: eigene Belege hochladen und mit den vorhandenen zusammenführen,
+      // aber die Einstellungen aus der Cloud übernehmen statt sie zu überschreiben.
+      await queueAll(!meta);
       setStatus('idle');
       await sync();
       return status;
