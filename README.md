@@ -7,6 +7,7 @@ Kleine Web-App (PWA) zum Erfassen von Arztbelegen und zum Erstellen des
 - Dateiname bzw. eigene Bezeichnung jeder Rechnung in der Belegliste und beim Abrechnen sichtbar (im Beleg änderbar)
 - Vorschaubild auch für PDF-Rechnungen; Vorschau antippen öffnet die Rechnung im Vollbild (alle Seiten, auch offline)
 - Warnung bei doppelt erfassten Belegen
+- **Behandelte Person, Datum und Betrag werden aus Foto oder PDF gelesen** und vorausgefüllt (bitte prüfen). Die Texterkennung läuft komplett auf dem Gerät mit [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0, `vendor/tesseract/`, Sprachen Indonesisch + Englisch), es wird nichts an einen fremden Dienst geschickt. Beim ersten Mal lädt die App dafür einmalig ca. 8 MB.
 - Export als PDF und/oder Word (.docx), wahlweise klein für den E-Mail-Versand
 - Automatische Beleg-Nummerierung (z. B. 7a-b) mit Stempel auf jedem Beleg
 - PDF mit Tabelle, Summe, Konto, Unterschrift und allen Belegen, teilbar per E-Mail
