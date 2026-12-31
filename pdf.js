@@ -72,6 +72,23 @@
     return out;
   }
 
+  // PDF-Beleg Seite für Seite als JPEG rendern (ca. 150 dpi), nutzt pdf.js aus app.js
+  async function rasterizePdf(blob) {
+    const src = await openPdf(blob);
+    try {
+      const out = [];
+      for (let n = 1; n <= src.numPages; n++) {
+        const page = await src.getPage(n);
+        const v = page.getViewport({ scale: 1 });
+        page.cleanup();
+        const c = await renderPdfPage(src, n, Math.min(1600, Math.round(v.width * 150 / 72)));
+        const jpg = await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8))).arrayBuffer();
+        out.push({ jpg, w: v.width, h: v.height });
+      }
+      return out;
+    } finally { closePdf(src); }
+  }
+
   const CONSENT_BOLD = 'Schriftliche Informationen rund um meinen Leistungsanspruch sollen grundsätzlich vom Versicherer per E-Mail an die o. g. E-Mail-Adresse versendet werden.';
   const CONSENT_HEAD = 'Einwilligung zur E-Mail-Nutzung:';
   const CONSENT_TEXT = 'Ich bin damit einverstanden, dass meine E-Mail-Adresse auch für vertragliche Zwecke, wie z. B. Leistungsabrechnungen, Arztbelege mit Gesundheitsangaben von der Barmenia Krankenversicherung AG genutzt wird. Der Versand von Informationen per E-Mail ist kein sicherer (verschlüsselter) Kommunikationsweg. Daher kann bei der unverschlüsselten E-Mail-Versendung eine Kenntnisnahme und Veränderung von Daten durch unberechtigte Dritte nicht mit letzter Sicherheit ausgeschlossen werden. In Kenntnis dieser Umstände erkläre ich mein Einverständnis mit der unverschlüsselten elektronischen Kommunikation und der Zusendung nicht verschlüsselter E-Mails durch die Barmenia Krankenversicherung AG. Diese Einwilligung kann ich jederzeit widerrufen.';
@@ -312,17 +329,33 @@
         if (!blob) continue;
         const bytes = await blob.arrayBuffer();
         if ((b.type || blob.type) === 'application/pdf') {
+          // Für maximale Kompatibilität: Original-Seiten nur übernehmen, wenn der Beleg
+          // unverschlüsselt und ohne Formularfelder ist. Sonst (oder bei Fehlern) werden die
+          // Seiten als Bild eingefügt, damit jeder PDF-Leser beim Empfänger sie anzeigen kann.
+          let copied = null;
           try {
-            const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
-            const copied = await doc.copyPages(src, src.getPageIndices());
-            copied.forEach(cp => {
-              doc.addPage(cp);
-              const { width, height } = cp.getSize();
-              cp.drawRectangle({ x: 0, y: height - 18, width, height: 18, color: rgb(1, 1, 1), opacity: 0.85 });
-              cp.drawText(S(label), { x: 10, y: height - 13, size: 8, font: FB });
-              stamp(cp, width - 14, height - 24);
-            });
-          } catch (err) { console.warn('PDF-Beleg konnte nicht gelesen werden', err); }
+            const src = await PDFDocument.load(bytes, { updateMetadata: false });
+            const hasForm = !!src.catalog.get(PDFLib.PDFName.of('AcroForm'));
+            if (!src.isEncrypted && !hasForm) copied = await doc.copyPages(src, src.getPageIndices());
+          } catch (err) { console.warn('PDF-Beleg wird als Bild übernommen', err); }
+          const pagesOut = [];
+          if (copied) copied.forEach(cp => { doc.addPage(cp); pagesOut.push(cp); });
+          else {
+            try {
+              for (const r of await rasterizePdf(blob)) {
+                const im = await doc.embedJpg(r.jpg);
+                const pg = doc.addPage([r.w, r.h]);
+                pg.drawImage(im, { x: 0, y: 0, width: r.w, height: r.h });
+                pagesOut.push(pg);
+              }
+            } catch (err) { console.warn('PDF-Beleg konnte nicht gelesen werden', err); }
+          }
+          pagesOut.forEach(cp => {
+            const { width, height } = cp.getSize();
+            cp.drawRectangle({ x: 0, y: height - 18, width, height: 18, color: rgb(1, 1, 1), opacity: 0.85 });
+            cp.drawText(S(label), { x: 10, y: height - 13, size: 8, font: FB });
+            stamp(cp, width - 14, height - 24);
+          });
           continue;
         }
         let img;
@@ -342,7 +375,11 @@
 
     doc.setTitle('Leistungsauftrag zur Barmenia-Weltpolice');
     doc.setAuthor(S(settings.name || ''));
-    return await doc.save();
+    doc.setCreator('Belege-App');
+    doc.setProducer('Belege-App (pdf-lib)');
+    // Klassische Querverweistabelle statt komprimierter Objekt-Streams: wird auch von
+    // älteren PDF-Programmen, Mail-Virenscannern und Dokumenten-Eingangssystemen gelesen.
+    return await doc.save({ useObjectStreams: false });
   }
 
   function fileName(entries) {
