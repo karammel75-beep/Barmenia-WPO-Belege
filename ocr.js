@@ -165,14 +165,51 @@
     return top[1] ? top[0] : null;
   }
 
-  function parse(text, today) {
+  // ---------- Person ----------
+  const norm = w => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, '');
+  function dist(a, b) { // Levenshtein
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  const NAME_LINE = /(nama|name|pasien|patient|patientin|atas\s*nama|a\.?\s*n\.?|tn\.|ny\.|nn\.|an\.|mr|mrs|ms|miss|herr|frau|kepada|customer|pelanggan)/i;
+  // Welche der versicherten Personen steht auf dem Beleg? Nur Namensteile zählen, die nicht alle gemeinsam haben (z. B. den Vornamen).
+  function findPerson(lines, persons) {
+    if (!persons || persons.length < 1) return null;
+    const toks = persons.map(p => [...new Set(p.split(/[\s,\-]+/).map(norm).filter(t => t.length >= 3))]);
+    const count = {}; toks.flat().forEach(t => { count[t] = (count[t] || 0) + 1; });
+    // OCR verwechselt in Namen oft 0/o, 1/l, 5/s
+    const fixed = lines.map(l => l.replace(/[A-Za-z0-9]+/g, w => (/[A-Za-z]{2}/.test(w) ? w.replace(/[015]/g, c => ({ 0: 'o', 1: 'l', 5: 's' })[c]) : w)));
+    const lineWords = fixed.map(l => l.split(/[^A-Za-zÀ-ÿ]+/).map(norm).filter(w => w.length >= 3));
+    const scores = persons.map((p, i) => {
+      let sc = 0;
+      for (const t of toks[i]) {
+        if (persons.length > 1 && count[t] === persons.length) continue; // gemeinsamer Familienname
+        const ok = w => w === t || (t.length >= 5 && w.length >= 4 && dist(w, t) <= 1);
+        lineWords.forEach((ws, li) => {
+          const k = ws.findIndex(ok);
+          if (k < 0) return;
+          // Auf der Patientenzeile zählt der zuerst genannte Name am meisten (nicht z. B. der Versicherungsnehmer dahinter)
+          sc = Math.max(sc, NAME_LINE.test(lines[li]) ? 3 + 1 / (k + 1) : 2);
+        });
+      }
+      return sc;
+    });
+    const max = Math.max(...scores);
+    if (!max || scores.filter(x => x === max).length > 1) return null;
+    return persons[scores.indexOf(max)];
+  }
+
+  function parse(text, today, persons) {
     const lines = String(text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const date = findDate(lines, today);
     const am = findAmount(lines);
     const currency = (am && am.cur) || detectCurrency(text);
     let amount = am ? am.value : null;
     if (amount != null && currency === 'IDR') amount = Math.round(amount);
-    return { date, amount, currency };
+    return { date, amount, currency, person: findPerson(lines, persons) };
   }
 
   // ---------- Texterkennung ----------
@@ -243,7 +280,7 @@
   }
 
   // file: { blob, type }, helpers: { openPdf, renderPdfPage, closePdf }
-  async function read(file, helpers, today) {
+  async function read(file, helpers, today, persons) {
     let text = '';
     if (file.type === 'application/pdf') {
       const doc = await helpers.openPdf(file.blob);
@@ -254,7 +291,7 @@
     } else {
       text = await ocrImage(file.blob);
     }
-    return { ...parse(text, today), text };
+    return { ...parse(text, today, persons), text };
   }
 
   root.BelegOCR = { read, parse, parseNumber };

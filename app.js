@@ -333,12 +333,13 @@ async function entryCard(e) {
 }
 
 // ---------- Datum und Betrag aus dem Beleg lesen (auf dem Gerät) ----------
-const ocrState = new Map(); // photoId → { status: 'laeuft' | 'fertig' | 'nichts' | 'fehler', date, amount, currency }
+const ocrState = new Map(); // photoId → { status: 'laeuft' | 'fertig' | 'nichts' | 'fehler', date, amount, currency, person }
 let editCtx = null;          // aktuell geöffneter Beleg im Formular: { e, s, dateAuto, rerender }
 async function readBeleg(b) {
   const f = await fileRec(b.photoId);
   if (!f) throw new Error('Datei fehlt');
-  return window.BelegOCR.read(f, { openPdf, renderPdfPage, closePdf }, todayIso());
+  const persons = editCtx ? personList(editCtx.s) : [];
+  return window.BelegOCR.read(f, { openPdf, renderPdfPage, closePdf }, todayIso(), persons);
 }
 // Liest einen Beleg und trägt fehlende Werte ein. force: auch vorhandene Werte überschreiben (Knopf „Aus Beleg lesen“).
 async function autoFill(e, b, force = false) {
@@ -348,7 +349,7 @@ async function autoFill(e, b, force = false) {
   let r;
   try { r = await readBeleg(b); }
   catch (err) { console.warn(err); ocrState.set(b.photoId, { status: 'fehler' }); editCtx?.e === e && editCtx.rerender(); return; }
-  const st = { status: r.date || r.amount != null ? 'fertig' : 'nichts', date: r.date, amount: r.amount, currency: r.currency };
+  const st = { status: r.date || r.amount != null || r.person ? 'fertig' : 'nichts', date: r.date, amount: r.amount, currency: r.currency, person: r.person };
   ocrState.set(b.photoId, st);
   if (!e.belege.includes(b)) return;
   const ctx = editCtx?.e === e ? editCtx : null;
@@ -364,15 +365,21 @@ async function autoFill(e, b, force = false) {
     const inp = $('#fDate');
     if (inp && (force || e.belege.indexOf(b) === 0 || !ctx.dateFromOcr)) { inp.value = r.date; e.date = r.date; ctx.dateFromOcr = true; st.filledDate = true; }
   }
+  // Behandelte Person: nur wenn noch nicht von Hand gewählt
+  if (r.person && ctx && (force || ctx.personAuto)) {
+    const sel = $('#fPerson');
+    if (sel && (force || e.belege.indexOf(b) === 0 || !ctx.personFromOcr)) { sel.value = r.person; e.person = r.person; ctx.personFromOcr = true; }
+  }
   ctx && ctx.rerender();
 }
 function ocrHint(b) {
   const st = ocrState.get(b.photoId);
   if (!st) return '';
-  if (st.status === 'laeuft') return '<div class="ocr run">🔍 Datum und Betrag werden gelesen …</div>';
+  if (st.status === 'laeuft') return '<div class="ocr run">🔍 Beleg wird gelesen …</div>';
   if (st.status === 'fehler') return '<div class="ocr warn">Konnte den Beleg nicht lesen. Bitte Datum und Betrag eintragen.</div>';
-  if (st.status === 'nichts') return '<div class="ocr warn">Datum und Betrag nicht erkannt, bitte eintragen.</div>';
+  if (st.status === 'nichts') return '<div class="ocr warn">Person, Datum und Betrag nicht erkannt, bitte eintragen.</div>';
   const parts = [];
+  if (st.person) parts.push(st.person);
   if (st.date) parts.push(fmtDateShort(st.date));
   if (st.amount != null) parts.push(`${st.currency || b.currency} ${fmtAmount(st.amount)}`);
   return `<div class="ocr ok">✓ Aus dem Beleg gelesen: ${esc(parts.join(' · '))}. Bitte kurz prüfen.</div>`;
@@ -480,7 +487,7 @@ async function editEntry(e) {
   usedCurrencies = [...new Set(all.flatMap(x => x.belege.map(b => b.currency)).filter(c => c && !WAEHRUNGEN.includes(c)))].sort();
   const used = k => [...new Set(all.map(x => x[k]).filter(Boolean))].sort();
   const locked = e.status !== 'offen';
-  editCtx = { e, s, dateAuto: !!e.isNew, dateFromOcr: false, rerender: () => {} };
+  editCtx = { e, s, dateAuto: !!e.isNew, dateFromOcr: false, personAuto: !!e.isNew, personFromOcr: false, rerender: () => {} };
   setHeader(e.isNew ? 'Neuer Beleg' : 'Beleg bearbeiten', '');
   const personField = persons.length
     ? `<select id="fPerson">${persons.map(p => `<option ${p === e.person ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`
@@ -561,6 +568,7 @@ async function editEntry(e) {
     renderPhotos();
   };
   $('#fDate').addEventListener('input', () => { editCtx.dateAuto = false; });
+  $('#fPerson').addEventListener('change', () => { editCtx.personAuto = false; });
   renderPhotos();
   $('#pasteMore').onclick = async () => {
     const added = [];
